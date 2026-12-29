@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nl2sql-mini — plain Chinese questions to read-only SQL on SQLite</title>
+<meta name="description" content="nl2sql-mini is about 430 lines of Python: read a SQLite schema, ask any OpenAI-compatible LLM for one SELECT, refuse anything that writes, run it, and feed a database error back once. One Gradio page on localhost:7860.">
+<meta name="theme-color" content="#06080D">
+<link rel="canonical" href="https://nl2sql-mini.kreston8.xyz/">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://nl2sql-mini.kreston8.xyz/">
+<link rel="alternate" hreflang="zh" href="https://nl2sql-mini.kreston8.xyz/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="nl2sql-mini — plain Chinese questions to read-only SQL on SQLite">
+<meta property="og:description" content="About 430 lines of Python: schema in, one SELECT out, rows back. Gradio page, SELECT-only executor, one retry with the database error.">
+<meta property="og:url" content="https://nl2sql-mini.kreston8.xyz/">
+<meta property="og:image" content="https://nl2sql-mini.kreston8.xyz/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="assets/icon.svg" alt="">
+      nl2sql-mini
+    </a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#trace">Trace</a>
+      <a href="#ui">The page</a>
+      <a href="#start">Quick start</a>
+      <a href="#limits">Limits</a>
+      <a href="#network">Network</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini">GitHub</a>
+    </nav>
+    <a class="lang" href="zh/" hreflang="zh">中文</a>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Python · SQLite · LLM</p>
+      <h1>nl2sql<span class="dash">-</span>mini</h1>
+      <p class="lead">One question in plain Chinese, one read-only SQL statement, one table of rows — on your own machine.</p>
+      <p class="sub">About 430 lines of Python. A single Gradio page. <code>SELECT</code> and <code>WITH</code> only.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Kreston8/nl2sql-mini">Read the source</a>
+        <a class="btn" href="#start">Quick start</a>
+      </div>
+      <p class="meta"><b>MIT</b> · Python 3.10+ · local only · no account</p>
+    </div>
+    <div class="hero-art">
+      <svg viewBox="0 0 460 560" role="img" aria-label="A question turns into a SQL statement and then into a table of rows">
+        <defs>
+          <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0F1420"/>
+            <stop offset="1" stop-color="#080B12"/>
+          </linearGradient>
+          <radialGradient id="glow1" cx="20%" cy="8%" r="60%">
+            <stop offset="0" stop-color="#4FD1C5" stop-opacity="0.22"/>
+            <stop offset="1" stop-color="#4FD1C5" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="glow2" cx="86%" cy="94%" r="55%">
+            <stop offset="0" stop-color="#A78BFA" stop-opacity="0.18"/>
+            <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#panel)" stroke="#1E2432"/>
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#glow1)"/>
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#glow2)"/>
+
+        <circle cx="40" cy="42" r="5" fill="#2A3244"/>
+        <circle cx="58" cy="42" r="5" fill="#2A3244"/>
+        <circle cx="76" cy="42" r="5" fill="#2A3244"/>
+        <text x="98" y="46" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#7A8598">localhost:7860</text>
+        <line x1="34" y1="62" x2="426" y2="62" stroke="#1E2432"/>
+
+        <!-- the question -->
+        <rect x="34" y="80" width="392" height="62" rx="14" fill="#1A2130" stroke="#2A3244"/>
+        <rect x="34" y="80" width="4" height="62" rx="2" fill="#4FD1C5"/>
+        <text x="54" y="117" font-family="system-ui, 'Microsoft YaHei', sans-serif" font-size="15.5" fill="#F3F6FB">统计每个城市的客户数量，按数量从高到低排序</text>
+
+        <g stroke="#3A4458" stroke-width="2" fill="none">
+          <line x1="230" y1="148" x2="230" y2="162"/>
+          <path d="M223 157l7 7 7-7"/>
+        </g>
+
+        <!-- the SQL the model is expected to answer -->
+        <rect x="34" y="172" width="392" height="152" rx="14" fill="#0D1119" stroke="#1E2432"/>
+        <text x="410" y="194" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="#7A8598">generated SQL · schematic</text>
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13.5">
+          <text x="54" y="214"><tspan fill="#A78BFA" font-weight="700">SELECT</tspan><tspan fill="#DCE3EF"> city, </tspan><tspan fill="#4FD1C5">COUNT</tspan><tspan fill="#DCE3EF">(*) </tspan><tspan fill="#A78BFA">AS</tspan><tspan fill="#DCE3EF"> n</tspan></text>
+          <text x="54" y="238"><tspan fill="#A78BFA" font-weight="700">FROM</tspan><tspan fill="#DCE3EF"> customers</tspan></text>
+          <text x="54" y="262"><tspan fill="#A78BFA" font-weight="700">GROUP BY</tspan><tspan fill="#DCE3EF"> city</tspan></text>
+          <text x="54" y="286"><tspan fill="#A78BFA" font-weight="700">ORDER BY</tspan><tspan fill="#DCE3EF"> n </tspan><tspan fill="#A78BFA">DESC</tspan><tspan fill="#DCE3EF">;</tspan></text>
+        </g>
+
+        <g stroke="#3A4458" stroke-width="2" fill="none">
+          <line x1="230" y1="332" x2="230" y2="346"/>
+          <path d="M223 341l7 7 7-7"/>
+        </g>
+
+        <!-- the result table -->
+        <rect x="34" y="356" width="392" height="158" rx="14" fill="#0D1119" stroke="#1E2432"/>
+        <text x="410" y="378" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="#7A8598">result · schematic</text>
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13.5">
+          <text x="56" y="400" fill="#7A8598">city</text>
+          <text x="396" y="400" text-anchor="end" fill="#7A8598">n</text>
+          <line x1="34" y1="410" x2="426" y2="410" stroke="#1E2432"/>
+          <text x="56" y="432" fill="#DCE3EF">杭州</text>
+          <text x="396" y="432" text-anchor="end" fill="#7CE38B">13</text>
+          <line x1="34" y1="442" x2="426" y2="442" stroke="#1E2432"/>
+          <text x="56" y="464" fill="#DCE3EF">南京</text>
+          <text x="396" y="464" text-anchor="end" fill="#7CE38B">12</text>
+          <line x1="34" y1="474" x2="426" y2="474" stroke="#1E2432"/>
+          <text x="56" y="496" fill="#DCE3EF">成都</text>
+          <text x="396" y="496" text-anchor="end" fill="#7CE38B">11</text>
+        </g>
+
+        <!-- the caret from the icon, waiting for the next question -->
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#F5C26B">
+          <text x="36" y="538" fill="#4FD1C5">&gt;</text>
+          <rect x="52" y="527" width="9" height="14" rx="1.5" fill="#F5C26B" opacity="0.85"/>
+          <text x="410" y="538" text-anchor="end" fill="#7A8598" font-size="11">ready</text>
+        </g>
+      </svg>
+      <p class="art-note">Schematic. The demo database is regenerated at random on every <code>init_db.py</code> run, so the counts above are illustrative only — no live model was called to draw this page.</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>How it works</h2>
+      <p>Four small files, one direction: schema in, SQL out, rows back. Each card below states what the code actually does.</p>
+    </div>
+
+    <div class="flow">
+      <article class="step-card">
+        <span class="num">1</span>
+        <span class="file">app/schema.py</span>
+        <h3>Read the schema, not the data</h3>
+        <p><code>extract_schema()</code> lists the tables in <code>sqlite_master</code>, then runs <code>PRAGMA table_info</code> on each one and emits a single line per table: <code>- customers(customer_id INTEGER, name TEXT, …)</code>. No row is read here.</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">2</span>
+        <span class="file">app/sql_gen.py</span>
+        <h3>Fill the prompt, call the model</h3>
+        <p>The template pins the joins (<code>customers.customer_id = orders.customer_id</code>, <code>products.product_id = orders.product_id</code>) and two business rules: revenue counts only <code>status='已完成'</code>, detail queries get <code>LIMIT 1000</code>. <code>temperature=0.1</code>, <code>max_tokens=500</code>. A 429 waits 2 s, an empty or non-SELECT answer waits 1 s — five attempts in all.</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">3</span>
+        <span class="file">app/executor.py</span>
+        <h3>Let only reads through</h3>
+        <p><code>validate_sql()</code> requires the statement to start with <code>SELECT</code> or <code>WITH</code> and refuses any of insert / update / delete / drop / alter / create / replace / attach / detach / pragma / vacuum found anywhere in it. The connection is opened with <code>PRAGMA query_only = ON</code>, and the result is truncated to 1000 rows.</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">4</span>
+        <span class="file">web.py</span>
+        <h3>Feed the error back once</h3>
+        <p>If SQLite rejects the statement, the error text becomes <code>error_hint</code> and the model is asked again; the second failure is shown, not hidden. The page keeps the SQL, the result table and the status side by side.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="trace">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>One question, end to end</h2>
+      <p>Panels marked <span class="tag real">real</span> are copied from what this repository prints or sends. Panels marked <span class="tag sketch">schematic</span> are what a model is expected to answer — this machine has no API key, so no live completion is shown.</p>
+    </div>
+
+    <div class="trace">
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">extract_schema("./data/demo.db")</span>
+          <span class="tag real">real output</span>
+        </div>
+<pre class="code wrap">- customers(customer_id INTEGER, name TEXT, gender TEXT, age INTEGER, city TEXT, register_date TEXT)
+- products(product_id INTEGER, product_name TEXT, category TEXT, price REAL)
+- orders(order_id INTEGER, customer_id INTEGER, product_id INTEGER, quantity INTEGER, total_amount REAL, order_date TEXT, status TEXT)</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">PROMPT_TEMPLATE · the fixed part</span>
+          <span class="tag real">real template</span>
+        </div>
+<pre class="code">表关系：
+- customers.customer_id = orders.customer_id
+- products.product_id = orders.product_id
+
+业务规则：
+- 销售额统计只算 <span class="str">status='已完成'</span> 的订单
+- 查询明细加 <span class="kw">LIMIT 1000</span>
+
+用户问题：<span class="dim">{question}</span>
+执行错误（如有）：<span class="dim">{error_hint}</span>
+SQL：</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">question · "统计每个城市的客户数量，按数量从高到低排序"</span>
+          <span class="tag sketch">schematic</span>
+        </div>
+<pre class="code"><span class="kw">SELECT</span> city, <span class="fn">COUNT</span>(*) <span class="kw">AS</span> n
+<span class="kw">FROM</span> customers
+<span class="kw">GROUP BY</span> city
+<span class="kw">ORDER BY</span> n <span class="kw">DESC</span>;</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">execute_sql() · list[dict] → DataFrame</span>
+          <span class="tag sketch">schematic rows</span>
+        </div>
+        <table class="rows">
+          <thead><tr><th>city</th><th>n</th></tr></thead>
+          <tbody>
+            <tr><td>杭州</td><td class="n">13</td></tr>
+            <tr><td>南京</td><td class="n">12</td></tr>
+            <tr><td>成都</td><td class="n">11</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="ui">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>The page you actually get</h2>
+      <p><code>web.py</code> serves one Gradio Blocks page on port 7860: a question box, seven example questions, a SQL panel, a result table and a status line.</p>
+    </div>
+
+    <figure class="shot">
+      <img src="assets/shot-ui.jpg" alt="The Gradio page of nl2sql-mini at localhost:7860: heading Mini NL2SQL, the question box holding an example question, the seven example chips, the empty generated-SQL panel, the result table and the status box" width="1260" height="1184" loading="lazy">
+      <figcaption>Real screenshot of the running page. An example question was clicked into the box; no query was sent from this machine, so the SQL and result panels are still empty — the model is only called when you press 「生成 SQL 并执行」 or hit Enter.</figcaption>
+    </figure>
+
+    <div class="notes">
+      <div class="note"><b>Seven examples, one click</b><span>点一下快速填充 fills the box; <code>question.submit</code> is bound to the same handler as the button, so Enter submits too.</span></div>
+      <div class="note"><b>Three outputs</b><span>🤖 生成的 SQL is a <code>gr.Code</code> block, 📊 查询结果 a read-only dataframe, 执行状态 a plain textbox such as <code>✅ 查询成功，共 12 行</code>.</span></div>
+      <div class="note"><b>A start-up check</b><span>Before the page opens, <code>check_model()</code> sends a five-token "hi" and prints <code>模型 &lt;name&gt; ✅ 可用</code> or ❌ in the terminal, so a bad key shows up before the first question.</span></div>
+      <div class="note"><b>Errors stay visible</b><span>A refused or broken statement returns <code>⚠️ &lt;sqlite message&gt;</code>; a model failure returns <code>SQL 生成失败: …</code>. Nothing is swallowed.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="start">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Quick start</h2>
+      <p>Python 3.10+ and one OpenAI-compatible endpoint. Run every command from the repository root: <code>./data/demo.db</code> and <code>import app</code> are both resolved against the current directory.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <b class="title">Clone and install</b>
+<pre class="code">git clone https://github.com/Kreston8/nl2sql-mini.git
+cd nl2sql-mini
+pip install -r requirements.txt</pre>
+      </li>
+
+      <li>
+        <b class="title">Point it at a model</b>
+        <table class="env-table">
+          <tr><th><code>LLM_API_KEY</code></th><td>required — no default. Without it the start-up check prints ❌ and every question fails on authentication.</td></tr>
+          <tr><th><code>LLM_BASE_URL</code></th><td>default <code>https://open.bigmodel.cn/api/paas/v4</code>. Any OpenAI-compatible endpoint works, for example <code>https://api.deepseek.com/v1</code>.</td></tr>
+          <tr><th><code>LLM_MODEL</code></th><td>default <code>glm-4-flash</code> — the model name that endpoint expects.</td></tr>
+        </table>
+        <div class="two-col">
+          <div>
+            <span class="cap">bash / zsh</span>
+<pre class="code"><span class="kw">export</span> LLM_API_KEY=<span class="str">"sk-…"</span>
+<span class="kw">export</span> LLM_BASE_URL=<span class="str">"https://api.deepseek.com/v1"</span>
+<span class="kw">export</span> LLM_MODEL=<span class="str">"deepseek-chat"</span></pre>
+          </div>
+          <div>
+            <span class="cap">PowerShell</span>
+<pre class="code"><span class="fn">$env:LLM_API_KEY</span>=<span class="str">"sk-…"</span>
+<span class="fn">$env:LLM_BASE_URL</span>=<span class="str">"https://api.deepseek.com/v1"</span>
+<span class="fn">$env:LLM_MODEL</span>=<span class="str">"deepseek-chat"</span></pre>
+          </div>
+        </div>
+        <p>The client is built when <code>app/sql_gen.py</code> is imported, so set these before launching <code>web.py</code>, not after.</p>
+      </li>
+
+      <li>
+        <b class="title">Build the demo database</b>
+<pre class="code">python init_db.py</pre>
+        <p>Writes <code>data/demo.db</code>: 100 customers, 20 products, 1000 orders. Names, dates, cities and amounts are random — each run rewrites the file.</p>
+      </li>
+
+      <li>
+        <b class="title">Open the page</b>
+<pre class="code">python web.py
+<span class="cm"># then open http://localhost:7860</span></pre>
+        <p>Gradio binds <code>0.0.0.0</code> on port 7860, so other devices on the same LAN can open it too — do not run it on a network you do not trust.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="block" id="limits">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>What it does not do</h2>
+      <p>Stated plainly, so nothing here is mistaken for more than it is.</p>
+    </div>
+    <ul class="limits">
+      <li><b>There is no HTTP API.</b> The only entry point is <code>web.py</code>, a Gradio page. There is no FastAPI app and no <code>/api/query</code> endpoint, even though <code>requirements.txt</code> still lists <code>fastapi</code> and <code>uvicorn</code>.</li>
+      <li><b>The schema has no sample rows.</b> Columns and types only — <code>extract_schema()</code> never reads table data, so the prompt carries table names, column names and types, and nothing else from the database.</li>
+      <li><b>The read-only guard is a keyword scan plus a read-only connection, not a sandbox.</b> It stops the obvious writes; it does not make an untrusted model safe against a database you cannot afford to expose.</li>
+      <li><b>The business rules are hard-coded in the prompt.</b> Revenue counts only <code>status='已完成'</code> and detail questions get <code>LIMIT 1000</code> — for another database, edit <code>PROMPT_TEMPLATE</code>.</li>
+      <li><b>SQLite only.</b> <code>init_db.py</code>, <code>PRAGMA query_only</code> and the table listing all assume SQLite.</li>
+      <li><b>One question at a time.</b> No conversation history, no export, no login, no row-level permissions; the page listens on <code>0.0.0.0:7860</code>.</li>
+      <li><b>Five attempts, then it gives up.</b> If no usable SQL comes back, the error text is returned as-is instead of guessing.</li>
+      <li><b><code>generate_sql(..., db_path)</code></b> accepts a path it never uses; the schema is extracted before the call in <code>web.py</code>.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="block" id="network">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Network and privacy</h2>
+      <p>One destination, and only when you ask a question.</p>
+    </div>
+    <ul class="hosts">
+      <li>LLM_BASE_URL — default open.bigmodel.cn</li>
+      <li>your own endpoint, if you change LLM_BASE_URL</li>
+    </ul>
+    <p class="privacy"><b>Only three things leave the machine:</b> your question, the schema string, and — on a retry — the SQLite error message. No rows are ever sent. The project has no account, no analytics and no telemetry of its own. The page itself is <b>Gradio</b>; Gradio's own behaviour (such as its version check or usage statistics) is governed by Gradio, and its statistics can be switched off with <code>GRADIO_ANALYTICS_ENABLED=False</code>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>nl2sql-mini — plain Chinese questions to read-only SQL on SQLite. <span style="opacity:.7">MIT licensed.</span></p>
+    <div class="foot-links">
+      <a href="https://github.com/Kreston8/nl2sql-mini">GitHub</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini/blob/main/README.md">README</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini/releases/latest">Releases</a>
+      <a href="zh/" hreflang="zh">中文</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

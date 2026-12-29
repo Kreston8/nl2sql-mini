@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nl2sql-mini — 把一句中文问题变成 SQLite 上的一条只读 SQL</title>
+<meta name="description" content="nl2sql-mini：约 430 行 Python。读取 SQLite 表结构 → 调任意 OpenAI 兼容模型生成一条 SELECT → 关键词校验 + 只读连接执行 → 报错回喂重试一次。Gradio 单页界面，跑在本机 localhost:7860。">
+<meta name="theme-color" content="#06080D">
+<link rel="canonical" href="https://nl2sql-mini.kreston8.xyz/zh/">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://nl2sql-mini.kreston8.xyz/">
+<link rel="alternate" hreflang="zh" href="https://nl2sql-mini.kreston8.xyz/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="nl2sql-mini — 把一句中文问题变成 SQLite 上的一条只读 SQL">
+<meta property="og:description" content="约 430 行 Python：表结构进，一条 SELECT 出，结果表回来。Gradio 页面、只放行只读的执行器、报错回喂重试一次。">
+<meta property="og:url" content="https://nl2sql-mini.kreston8.xyz/zh/">
+<meta property="og:image" content="https://nl2sql-mini.kreston8.xyz/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="../assets/icon.svg" alt="">
+      nl2sql-mini
+    </a>
+    <nav>
+      <a href="#how">工作原理</a>
+      <a href="#trace">走一遍</a>
+      <a href="#ui">界面</a>
+      <a href="#start">快速开始</a>
+      <a href="#limits">限制</a>
+      <a href="#network">网络</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini">GitHub</a>
+    </nav>
+    <a class="lang" href="../" hreflang="en">English</a>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Python · SQLite · LLM</p>
+      <h1>nl2sql<span class="dash">-</span>mini</h1>
+      <p class="lead">一句中文问题进去，一条只读 SQL 出来，一张结果表留在自己的机器上。</p>
+      <p class="sub">约 430 行 Python。一个 Gradio 单页。只放行 <code>SELECT</code> 和 <code>WITH</code>。</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Kreston8/nl2sql-mini">查看源码</a>
+        <a class="btn" href="#start">快速开始</a>
+      </div>
+      <p class="meta"><b>MIT</b> · Python 3.10+ · 仅本机运行 · 无账号</p>
+    </div>
+    <div class="hero-art">
+      <svg viewBox="0 0 460 560" role="img" aria-label="一句问题变成一条 SQL，再变成一张结果表">
+        <defs>
+          <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0F1420"/>
+            <stop offset="1" stop-color="#080B12"/>
+          </linearGradient>
+          <radialGradient id="glow1" cx="20%" cy="8%" r="60%">
+            <stop offset="0" stop-color="#4FD1C5" stop-opacity="0.22"/>
+            <stop offset="1" stop-color="#4FD1C5" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="glow2" cx="86%" cy="94%" r="55%">
+            <stop offset="0" stop-color="#A78BFA" stop-opacity="0.18"/>
+            <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#panel)" stroke="#1E2432"/>
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#glow1)"/>
+        <rect x="10" y="10" width="440" height="540" rx="26" fill="url(#glow2)"/>
+
+        <circle cx="40" cy="42" r="5" fill="#2A3244"/>
+        <circle cx="58" cy="42" r="5" fill="#2A3244"/>
+        <circle cx="76" cy="42" r="5" fill="#2A3244"/>
+        <text x="98" y="46" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#7A8598">localhost:7860</text>
+        <line x1="34" y1="62" x2="426" y2="62" stroke="#1E2432"/>
+
+        <!-- 你的问题 -->
+        <rect x="34" y="80" width="392" height="62" rx="14" fill="#1A2130" stroke="#2A3244"/>
+        <rect x="34" y="80" width="4" height="62" rx="2" fill="#4FD1C5"/>
+        <text x="54" y="117" font-family="system-ui, 'Microsoft YaHei', sans-serif" font-size="15.5" fill="#F3F6FB">统计每个城市的客户数量，按数量从高到低排序</text>
+
+        <g stroke="#3A4458" stroke-width="2" fill="none">
+          <line x1="230" y1="148" x2="230" y2="162"/>
+          <path d="M223 157l7 7 7-7"/>
+        </g>
+
+        <!-- 模型应该给出的 SQL -->
+        <rect x="34" y="172" width="392" height="152" rx="14" fill="#0D1119" stroke="#1E2432"/>
+        <text x="410" y="194" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="#7A8598">生成的 SQL · 示意</text>
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13.5">
+          <text x="54" y="214"><tspan fill="#A78BFA" font-weight="700">SELECT</tspan><tspan fill="#DCE3EF"> city, </tspan><tspan fill="#4FD1C5">COUNT</tspan><tspan fill="#DCE3EF">(*) </tspan><tspan fill="#A78BFA">AS</tspan><tspan fill="#DCE3EF"> n</tspan></text>
+          <text x="54" y="238"><tspan fill="#A78BFA" font-weight="700">FROM</tspan><tspan fill="#DCE3EF"> customers</tspan></text>
+          <text x="54" y="262"><tspan fill="#A78BFA" font-weight="700">GROUP BY</tspan><tspan fill="#DCE3EF"> city</tspan></text>
+          <text x="54" y="286"><tspan fill="#A78BFA" font-weight="700">ORDER BY</tspan><tspan fill="#DCE3EF"> n </tspan><tspan fill="#A78BFA">DESC</tspan><tspan fill="#DCE3EF">;</tspan></text>
+        </g>
+
+        <g stroke="#3A4458" stroke-width="2" fill="none">
+          <line x1="230" y1="332" x2="230" y2="346"/>
+          <path d="M223 341l7 7 7-7"/>
+        </g>
+
+        <!-- 结果表 -->
+        <rect x="34" y="356" width="392" height="158" rx="14" fill="#0D1119" stroke="#1E2432"/>
+        <text x="410" y="378" text-anchor="end" font-family="ui-monospace, Consolas, monospace" font-size="10.5" fill="#7A8598">查询结果 · 示意</text>
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13.5">
+          <text x="56" y="400" fill="#7A8598">city</text>
+          <text x="396" y="400" text-anchor="end" fill="#7A8598">n</text>
+          <line x1="34" y1="410" x2="426" y2="410" stroke="#1E2432"/>
+          <text x="56" y="432" fill="#DCE3EF">杭州</text>
+          <text x="396" y="432" text-anchor="end" fill="#7CE38B">13</text>
+          <line x1="34" y1="442" x2="426" y2="442" stroke="#1E2432"/>
+          <text x="56" y="464" fill="#DCE3EF">南京</text>
+          <text x="396" y="464" text-anchor="end" fill="#7CE38B">12</text>
+          <line x1="34" y1="474" x2="426" y2="474" stroke="#1E2432"/>
+          <text x="56" y="496" fill="#DCE3EF">成都</text>
+          <text x="396" y="496" text-anchor="end" fill="#7CE38B">11</text>
+        </g>
+
+        <!-- 图标里的那个光标，等着下一个问题 -->
+        <g font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#F5C26B">
+          <text x="36" y="538" fill="#4FD1C5">&gt;</text>
+          <rect x="52" y="527" width="9" height="14" rx="1.5" fill="#F5C26B" opacity="0.85"/>
+          <text x="410" y="538" text-anchor="end" fill="#7A8598" font-size="11">ready</text>
+        </g>
+      </svg>
+      <p class="art-note">示意图。示例库每次运行 <code>init_db.py</code> 都会重新随机生成，上面的数字只是示例，并不是真实查询结果——这张页面没有调用任何在线模型。</p>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>工作原理</h2>
+      <p>四个小文件，一个方向：表结构进去，SQL 出来，结果表回来。下面每张卡片写的都是代码真正做的事。</p>
+    </div>
+
+    <div class="flow">
+      <article class="step-card">
+        <span class="num">1</span>
+        <span class="file">app/schema.py</span>
+        <h3>只读表结构，不读数据</h3>
+        <p><code>extract_schema()</code> 先从 <code>sqlite_master</code> 取表名，再对每张表跑 <code>PRAGMA table_info</code>，一张表一行：<code>- customers(customer_id INTEGER, name TEXT, …)</code>。这里不会读任何数据行。</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">2</span>
+        <span class="file">app/sql_gen.py</span>
+        <h3>拼 Prompt，调模型</h3>
+        <p>模板里写死了表关系（<code>customers.customer_id = orders.customer_id</code>、<code>products.product_id = orders.product_id</code>）和两条业务规则：销售额只算 <code>status='已完成'</code>，明细查询加 <code>LIMIT 1000</code>。<code>temperature=0.1</code>、<code>max_tokens=500</code>；遇到 429 等 2 秒，空输出或不是 SELECT 开头等 1 秒，一共最多 5 次。</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">3</span>
+        <span class="file">app/executor.py</span>
+        <h3>只放行只读</h3>
+        <p><code>validate_sql()</code> 要求语句以 <code>SELECT</code> 或 <code>WITH</code> 开头，并且整句里不能出现 insert / update / delete / drop / alter / create / replace / attach / detach / pragma / vacuum。执行时连接带 <code>PRAGMA query_only = ON</code>，结果超过 1000 行只返回前 1000 行。</p>
+      </article>
+
+      <article class="step-card">
+        <span class="num">4</span>
+        <span class="file">web.py</span>
+        <h3>报错回喂，重试一次</h3>
+        <p>SQLite 拒绝执行时，错误信息会成为 <code>error_hint</code> 再问一次模型；第二次仍然失败就如实显示，不会藏起来。页面上 SQL、结果表和状态并排摆着。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="trace">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>一句问题，走完全程</h2>
+      <p>标着 <span class="tag real">真实</span> 的两块，是从本仓库真实运行输出和 <code>PROMPT_TEMPLATE</code> 里抄下来的；标着 <span class="tag sketch">示意</span> 的两块，是模型应该给出的东西——这台机器没有配置 API Key，所以没有在线补全的内容。</p>
+    </div>
+
+    <div class="trace">
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">extract_schema("./data/demo.db")</span>
+          <span class="tag real">真实输出</span>
+        </div>
+<pre class="code wrap">- customers(customer_id INTEGER, name TEXT, gender TEXT, age INTEGER, city TEXT, register_date TEXT)
+- products(product_id INTEGER, product_name TEXT, category TEXT, price REAL)
+- orders(order_id INTEGER, customer_id INTEGER, product_id INTEGER, quantity INTEGER, total_amount REAL, order_date TEXT, status TEXT)</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">PROMPT_TEMPLATE · 固定部分</span>
+          <span class="tag real">真实模板</span>
+        </div>
+<pre class="code">你是 SQLite SQL 专家。根据表结构生成 SELECT 查询语句，只输出 SQL 本身，不要 markdown 代码块。
+
+表关系：
+- customers.customer_id = orders.customer_id
+- products.product_id = orders.product_id
+
+业务规则：
+- 销售额统计只算 <span class="str">status='已完成'</span> 的订单
+- 查询明细加 <span class="kw">LIMIT 1000</span>
+
+用户问题：<span class="dim">{question}</span>
+执行错误（如有）：<span class="dim">{error_hint}</span>
+SQL：</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">问题 ·「统计每个城市的客户数量，按数量从高到低排序」</span>
+          <span class="tag sketch">示意</span>
+        </div>
+<pre class="code"><span class="kw">SELECT</span> city, <span class="fn">COUNT</span>(*) <span class="kw">AS</span> n
+<span class="kw">FROM</span> customers
+<span class="kw">GROUP BY</span> city
+<span class="kw">ORDER BY</span> n <span class="kw">DESC</span>;</pre>
+      </article>
+
+      <article class="panel">
+        <div class="panel-hd">
+          <span class="name">execute_sql() · list[dict] → DataFrame</span>
+          <span class="tag sketch">示意结果</span>
+        </div>
+        <table class="rows">
+          <thead><tr><th>city</th><th>n</th></tr></thead>
+          <tbody>
+            <tr><td>杭州</td><td class="n">13</td></tr>
+            <tr><td>南京</td><td class="n">12</td></tr>
+            <tr><td>成都</td><td class="n">11</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="ui">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>真实界面</h2>
+      <p><code>web.py</code> 在 7860 端口起一个 Gradio Blocks 单页：一个问题输入框、七条示例问题、一块 SQL 面板、一张结果表和一行执行状态。</p>
+    </div>
+
+    <figure class="shot">
+      <img src="../assets/shot-ui.jpg" alt="nl2sql-mini 在 localhost:7860 的 Gradio 页面实拍：标题 Mini NL2SQL，问题框里填着一条示例问题，下面七条示例问题按钮，再下面是空的「生成的 SQL」面板、「查询结果」表格和「执行状态」输入框" width="1260" height="1184" loading="lazy">
+      <figcaption>页面真实截图。已经点了一条示例问题填进输入框；这台机器没有发过查询，所以 SQL 和结果面板还是空的——只有按下「生成 SQL 并执行」或在输入框回车，才会去调模型。</figcaption>
+    </figure>
+
+    <div class="notes">
+      <div class="note"><b>七条示例，一次点击</b><span>「示例问题（点一下快速填充）」点一下就把问题填进输入框；<code>question.submit</code> 和按钮绑的是同一个函数，所以回车也会提交。</span></div>
+      <div class="note"><b>三块输出</b><span>🤖 生成的 SQL 是 <code>gr.Code</code>，📊 查询结果 是只读表格，执行状态是普通文本框，例如 <code>✅ 查询成功，共 N 行</code>。</span></div>
+      <div class="note"><b>启动先自检模型</b><span>页面启动前，<code>check_model()</code> 会先发一句只占 5 个 token 的 "hi"，在终端打印 <code>模型 &lt;name&gt; ✅ 可用</code> 或 ❌——Key 填错不用等到第一次提问才发现。</span></div>
+      <div class="note"><b>错误不藏</b><span>被拒绝或执行失败的语句返回 <code>⚠️ &lt;SQLite 报错&gt;</code>；模型失败返回 <code>SQL 生成失败: …</code>。都能在页面上看到。</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="start">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>快速开始</h2>
+      <p>Python 3.10+ 和任意一个 OpenAI 兼容接口。所有命令都在仓库根目录执行：<code>./data/demo.db</code> 与 <code>import app</code> 都是按当前目录解析的。</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <b class="title">克隆并安装依赖</b>
+<pre class="code">git clone https://github.com/Kreston8/nl2sql-mini.git
+cd nl2sql-mini
+pip install -r requirements.txt</pre>
+      </li>
+
+      <li>
+        <b class="title">告诉它用哪个模型</b>
+        <table class="env-table">
+          <tr><th><code>LLM_API_KEY</code></th><td>必填，没有默认值。不填的话启动自检会打印 ❌，之后每次提问都在鉴权处失败。</td></tr>
+          <tr><th><code>LLM_BASE_URL</code></th><td>默认 <code>https://open.bigmodel.cn/api/paas/v4</code>。任意 OpenAI 兼容 endpoint 都行，例如 <code>https://api.deepseek.com/v1</code>。</td></tr>
+          <tr><th><code>LLM_MODEL</code></th><td>默认 <code>glm-4-flash</code>，填该 endpoint 上的模型名。</td></tr>
+        </table>
+        <div class="two-col">
+          <div>
+            <span class="cap">bash / zsh</span>
+<pre class="code"><span class="kw">export</span> LLM_API_KEY=<span class="str">"sk-…"</span>
+<span class="kw">export</span> LLM_BASE_URL=<span class="str">"https://api.deepseek.com/v1"</span>
+<span class="kw">export</span> LLM_MODEL=<span class="str">"deepseek-chat"</span></pre>
+          </div>
+          <div>
+            <span class="cap">PowerShell</span>
+<pre class="code"><span class="fn">$env:LLM_API_KEY</span>=<span class="str">"sk-…"</span>
+<span class="fn">$env:LLM_BASE_URL</span>=<span class="str">"https://api.deepseek.com/v1"</span>
+<span class="fn">$env:LLM_MODEL</span>=<span class="str">"deepseek-chat"</span></pre>
+          </div>
+        </div>
+        <p>OpenAI 客户端是在 <code>app/sql_gen.py</code> 被 import 的时候创建的，所以变量要在启动 <code>web.py</code> 之前设好。</p>
+      </li>
+
+      <li>
+        <b class="title">生成示例数据库</b>
+<pre class="code">python init_db.py</pre>
+        <p>写出 <code>data/demo.db</code>：100 个客户、20 种商品、1000 条订单。姓名、日期、城市、金额都是随机的——每跑一次都会重写这个文件。</p>
+      </li>
+
+      <li>
+        <b class="title">打开页面</b>
+<pre class="code">python web.py
+<span class="cm"># 然后打开 http://localhost:7860</span></pre>
+        <p>Gradio 监听 <code>0.0.0.0</code> 的 7860 端口，同一局域网的其他设备也能打开——别在你不信任的网络里跑着不管。</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="block" id="limits">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>它不做什么</h2>
+      <p>照着写清楚，免得把这里错当成比它更大的东西。</p>
+    </div>
+    <ul class="limits">
+      <li><b>没有 HTTP API。</b>唯一的入口是 <code>web.py</code> 这个 Gradio 页面；仓库里没有 FastAPI 服务，也没有 <code>/api/query</code> 端点——尽管 <code>requirements.txt</code> 里还列着 <code>fastapi</code> 和 <code>uvicorn</code>。</li>
+      <li><b>表结构里没有示例数据行。</b>只有列名和类型——<code>extract_schema()</code> 从不读表里的数据，所以发给模型的数据部分只有表名、列名和类型。</li>
+      <li><b>只读防护是关键词扫描加只读连接，不是沙箱。</b>它拦得住明显的写操作，但不能让一个你不信任的模型变得可以放心地接到你输不起的库上。</li>
+      <li><b>业务规则写死在 Prompt 里。</b>销售额只算 <code>status='已完成'</code>，明细加 <code>LIMIT 1000</code>；换一个库就要自己改 <code>PROMPT_TEMPLATE</code>。</li>
+      <li><b>只支持 SQLite。</b><code>init_db.py</code>、<code>PRAGMA query_only</code> 与表名查询都按 SQLite 写的。</li>
+      <li><b>一次只问一个问题。</b>没有会话历史、没有导出、没有登录、没有行级权限；页面监听 <code>0.0.0.0:7860</code>。</li>
+      <li><b>最多试 5 次。</b>拿不到可用 SQL 就把报错原文返回，不猜。</li>
+      <li><b><code>generate_sql(..., db_path)</code></b> 收了一个路径参数但函数里没有用到；表结构是 <code>web.py</code> 在调用之前先抽好的。</li>
+    </ul>
+  </div>
+</section>
+
+<section class="block" id="network">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>网络与隐私</h2>
+      <p>只有一个去处，而且只在你提问的时候才连。</p>
+    </div>
+    <ul class="hosts">
+      <li>LLM_BASE_URL — 默认 open.bigmodel.cn</li>
+      <li>改了 LLM_BASE_URL 之后就是你自己填的地址</li>
+    </ul>
+    <p class="privacy"><b>离开这台机器的只有三样东西：</b>你输入的问题、表结构字符串，以及重试时带上的那条 SQLite 报错。表里的数据行不会被发送。项目本身没有账号、没有埋点、没有遥测。页面由 <b>Gradio</b> 提供，Gradio 自己的行为（比如版本检查与使用统计）由 Gradio 决定，它的统计可以用 <code>GRADIO_ANALYTICS_ENABLED=False</code> 关掉。</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>nl2sql-mini —— 把一句中文问题变成 SQLite 上的一条只读 SQL。<span style="opacity:.7">MIT 许可。</span></p>
+    <div class="foot-links">
+      <a href="https://github.com/Kreston8/nl2sql-mini">GitHub</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini/blob/main/README.md">中文说明</a>
+      <a href="https://github.com/Kreston8/nl2sql-mini/releases/latest">Releases</a>
+      <a href="../" hreflang="en">English</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
